@@ -3,19 +3,19 @@
 # installed as a portable app and put on the PATH (rather than a symlink to the exe).
 
 PackageIdentifier: KeithAdler.LeanStudio
-PackageVersion: 1.9.6
+PackageVersion: 1.9.7
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
   - RelativeFilePath: LeanStudio\LeanStudio.exe
 ArchiveBinariesDependOnPath: true
-ReleaseDate: 2026-11-26
+ReleaseDate: 2026-12-02
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/keithadler/leanstudio/releases/download/v1.9.6/LeanStudio-1.9.6-win-x64.zip
-    InstallerSha256: FC361ACEC76CE22B0E14B4BC018F41456485722428044487C583E21B49EDA12D
+    InstallerUrl: https://github.com/keithadler/leanstudio/releases/download/v1.9.7/LeanStudio-1.9.7-win-x64.zip
+    InstallerSha256: FBC2410B2B249F4317E201183D9BE194F2B15F40DCA9A364793D2B19379162E1
   - Architecture: arm64
-    InstallerUrl: https://github.com/keithadler/leanstudio/releases/download/v1.9.6/LeanStudio-1.9.6-win-arm64.zip
-    InstallerSha256: FB470EAF777D3B30FBF3484691C6D84F1E7376B2FE482D191B84C17BE7A24EF1
+    InstallerUrl: https://github.com/keithadler/leanstudio/releases/download/v1.9.7/LeanStudio-1.9.7-win-arm64.zip
+    InstallerSha256: 89BBF5D2142BF0739BBC7E12DB36C9D4174BB4BE61F30CCEC2221E76945D49CD
 ManifestType: installer
 ManifestVersion: 1.9.0

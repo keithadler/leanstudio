@@ -7,9 +7,9 @@
 cask "lean-studio" do
   arch arm: "arm64", intel: "x64"
 
-  version "1.9.6"
-  sha256 arm:   "4c14b778433dd7a5c4319a5312839aa1376d49325db5e0137d86d3dd0ee5d505",
-         intel: "7f0ace7f40ef313aa09ec6668dc2ae5bf17f303ca22a7d3ef572c34c39421a4a"
+  version "1.9.7"
+  sha256 arm:   "b41478db407e3be7a9cc5b1678441fffcf8eb2963bd40c4762011924147e5197",
+         intel: "12a8c4aff3701fce0bdb47db8590c0126805274f70031d18f7cadb67df91b94f"
 
   url "https://github.com/keithadler/leanstudio/releases/download/v#{version}/LeanStudio-#{version}-osx-#{arch}.zip"
   name "Lean Studio"
