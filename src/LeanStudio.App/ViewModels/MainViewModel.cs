@@ -100,6 +100,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     /// <summary>The project's build opened with Tenet, once it has been (for scripts and checks).</summary>
     public TenetWorkspace? TenetBuild => _tenet;
     private LeanServer? _server;
+
+    /// <summary>The project's <c>lean-toolchain</c> when Lean was last started, to notice when it changes on disk.</summary>
+    private string? _serverToolchain;
     private FileSystemWatcher? _watcher;
     private CancellationTokenSource? _diskCts;
 
@@ -527,6 +530,35 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         RefreshFiles();
         ScheduleGitRefresh();
         _ = RefreshMarkersAsync();
+        await RestartIfToolchainChangedAsync(ct);
+    }
+
+    /// <summary>
+    /// A pull, a branch switch or an assistant can move the project to another Lean version by rewriting
+    /// <c>lean-toolchain</c>. Lean only reads it at start, so restart it on the new version rather than keep
+    /// checking files with the old one.
+    /// </summary>
+    private async Task RestartIfToolchainChangedAsync(CancellationToken ct)
+    {
+        if (_server is null || Project is null || ct.IsCancellationRequested)
+        {
+            return;
+        }
+        string? now;
+        try
+        {
+            now = Project.Toolchain;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+        if (now == _serverToolchain)
+        {
+            return;
+        }
+        Log($"lean-toolchain changed from {_serverToolchain ?? "none"} to {now ?? "none"}: restarting Lean on it.");
+        await RestartServerAsync();
     }
 
     // ---- the AI assistant bridge ----
@@ -597,7 +629,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
         string[] leanArguments = Settings.LeanServerArguments.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         LeanServerCommand cmd = Project.ServerCommand(fallback, leanArguments);
-        ToolchainLabel = Project.Toolchain ?? (fallback is null ? "elan default" : fallback + " (not pinned)");
+        _serverToolchain = Project.Toolchain;
+        ToolchainLabel = _serverToolchain ?? (fallback is null ? "elan default" : fallback + " (not pinned)");
         if (remote is not null)
         {
             ToolchainLabel += (remote.Kind == RemoteKind.Ssh ? " on " : " in ") + remote.Describe();

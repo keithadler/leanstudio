@@ -380,6 +380,17 @@ internal static class Scenario
         await vm.SourceControl.RefreshAsync();
         Check(vm.SourceControl.IsRepository && vm.SourceControl.Branch.Length > 0, $"source control finds the repository and branch ({vm.SourceControl.Branch})");
         Check(vm.BranchLabel.StartsWith("⎇", StringComparison.Ordinal), "the status bar shows the branch");
+        if (vm.SourceControl.Branches.Contains(vm.SourceControl.Branch))
+        {
+            // As after creating a branch: the current branch is one the drop-down's list did not have yet.
+            vm.SourceControl.Branches.Reset([]);
+            vm.SourceControl.Branch = "";
+            await vm.SourceControl.RefreshAsync();
+            window.UpdateLayout();
+            ComboBox branchBox = window.GetVisualDescendants().OfType<ComboBox>().First(c => c.Name == "BranchBox");
+            Check(Equals(branchBox.SelectedItem, vm.SourceControl.Branch),
+                $"the branch drop-down shows the current branch after a refresh ({branchBox.SelectedItem ?? "blank"})");
+        }
         Check(vm.SourceControl.GitHubRepository == "keithadler/leanstudio" || vm.SourceControl.GitHubRepository is null, "and recognises a GitHub remote when there is one");
         Snap(window, outDir, "08-git");
 

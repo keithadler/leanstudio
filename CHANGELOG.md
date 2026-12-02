@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.9.7
 
 **Microsoft Store package.** CI builds an MSIX bundle (x64 and arm64) for the Microsoft Store on every release, with `leanstudio` as its command. A Store copy leaves updates to the Store and points assistants at the `leanstudio` command, whose target stays current across updates. `PRIVACY.md` says what Lean Studio sends over the network. Notes: `docs/packaging/microsoft-store.md`.
+
+**Lean follows `lean-toolchain` when it changes on disk.** A pull, a branch switch or an assistant that moved the project to another Lean version left Lean running the old one until Restart Lean. Lean Studio now restarts Lean on the new version as soon as the file changes, and says so in the Output panel.
+
+**The Git panel's branch drop-down no longer goes blank after a new branch.** It went empty whenever the current branch was one its list did not have yet, as after creating one; it now shows the branch. Checked in the window by `LeanStudio.Snapshot`.
 
 ## 1.9.6
 

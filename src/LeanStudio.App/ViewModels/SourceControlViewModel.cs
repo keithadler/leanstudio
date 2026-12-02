@@ -190,7 +190,11 @@ public sealed partial class SourceControlViewModel : ObservableObject
             return;
         }
         GitStatus s = await repo.StatusAsync();
+        // The list first, then the branch: reloading the list clears the drop-down's choice, and setting Branch to
+        // the value it already had would not put it back.
+        Branches.Reset(await repo.BranchesAsync());
         Branch = s.Branch ?? "";
+        OnPropertyChanged(nameof(Branch));
         Ahead = s.Ahead;
         Behind = s.Behind;
         Staged.Reset(s.Changes.Where(c => c.IsStaged).Select(c => new ChangeView(c, repo.Root)));
@@ -201,7 +205,6 @@ public sealed partial class SourceControlViewModel : ObservableObject
         string? remote = await repo.RemoteUrlAsync();
         HasRemote = remote is not null;
         GitHubRepository = GitHub.RepositoryOf(remote);
-        Branches.Reset(await repo.BranchesAsync());
         History.Reset(await repo.LogAsync(20));
         Status = s.IsClean ? "No changes." : $"{s.Changes.Count} changed file{(s.Changes.Count == 1 ? "" : "s")}";
         PullRequest = GitHubRepository is not null && GhInstalled ? await GitHub.CurrentPullRequestAsync(repo) : null;
