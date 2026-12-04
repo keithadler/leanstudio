@@ -285,6 +285,12 @@ public sealed class SpecCoverageTests
         -- A macro that makes a definition no line names, as deriving handlers and DSLs do: not code to state things about.
         macro "mkFirst " n:ident : command => `(def $(Lean.mkIdent (n.getId ++ `first)) : Nat := 1)
         mkFirst gen
+
+        -- Named by no statement, but `good`'s statement unfolds through `Good` to `outer`, which calls `inner`.
+        def inner (n : Nat) : Nat := n * 3
+        def outer (n : Nat) : Nat := inner n + 1
+        def Good (n : Nat) : Prop := outer n > 0
+        theorem good (n : Nat) : Good n := by unfold Good outer; omega
         """;
 
     [Fact]
@@ -304,12 +310,21 @@ public sealed class SpecCoverageTests
 
             // Projections, instances (written or derived), a type abbreviation and a predicate are not code to state things about.
             IReadOnlyList<StatedDefinition> coverage = ws.Coverage(TestContext.Current.CancellationToken);
-            Assert.Equal(["Point.swap", "double", "helper"], coverage.Select(c => c.Definition.Name));
+            Assert.Equal(["Point.swap", "double", "helper", "inner", "outer"], coverage.Select(c => c.Definition.Name));
             Assert.NotNull(ws.Details("gen.first")); // it exists; it is just not listed
             Assert.Equal(["swap_swap"], coverage[0].Theorems.Select(t => t.Name));
             Assert.Equal(["double_eq", "double_even"], coverage[1].Theorems.Select(t => t.Name));
             Assert.Empty(coverage[2].Theorems);
+            Assert.True(coverage[2].Unstated);
             Assert.Equal(12, coverage[2].Definition.Line);
+
+            // What a statement unfolds to is part of what it says, though no statement names it.
+            Assert.All(coverage.Skip(3), c => Assert.True(c.Theorems.Count == 0 && c.ThroughDefinitions && !c.Unstated));
+            Assert.Equal(["Good"], ws.StatedThrough("inner", TestContext.Current.CancellationToken).Select(d => d.Name));
+            Assert.Empty(ws.StatedThrough("helper", TestContext.Current.CancellationToken));
+            string through = SpecCoverage.ProvedAbout("inner", [], root, through: ws.StatedThrough("inner", TestContext.Current.CancellationToken));
+            Assert.Contains("No theorem's statement names `inner`, but statements use it through `Good` (Cov.lean:", through, StringComparison.Ordinal);
+            Assert.Contains("2 more are used through the definitions a statement names", SpecCoverage.ToMarkdown(coverage, root), StringComparison.Ordinal);
 
             Assert.Equal(["double_even"], ws.TheoremsAbout("IsEven", TestContext.Current.CancellationToken).Select(t => t.Name));
             string said = SpecCoverage.ProvedAbout("double", ws.TheoremsAbout("double", TestContext.Current.CancellationToken), root);
@@ -320,9 +335,9 @@ public sealed class SpecCoverageTests
             // In the assurance report: informational by default, a failure when asked for.
             AssuranceReport r = await Assurance.RunAsync(ws, AssurancePolicy.Default, ct: TestContext.Current.CancellationToken);
             Assert.True(r.Passed);
-            Assert.Equal(3, r.Definitions);
+            Assert.Equal(5, r.Definitions);
             Assert.Equal(["helper"], r.UnstatedDefinitions.Select(d => d.Name));
-            Assert.Contains("2 of 3 definitions have a theorem", Assurance.ToMarkdown(r), StringComparison.Ordinal);
+            Assert.Contains("4 of 5 definitions are used by some theorem's statement", Assurance.ToMarkdown(r), StringComparison.Ordinal);
             var strict = new AssurancePolicy(AssurancePolicy.ParseCategories("unstated"), new HashSet<string>());
             Assert.Equal([("unstated", 1)], (await Assurance.RunAsync(ws, strict, ct: TestContext.Current.CancellationToken)).Failures);
         }

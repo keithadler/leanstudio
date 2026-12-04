@@ -469,11 +469,13 @@ public static class LeanTools
                 {
                     throw new ToolException($"{name} is not in the compiled library (is the project built, and is the name fully qualified?)");
                 }
-                return Task.FromResult(SpecCoverage.ProvedAbout(name, ws.TheoremsAbout(name, ct), ws.Project.Root).TrimEnd());
+                IReadOnlyList<DeclarationRef> theorems = ws.TheoremsAbout(name, ct);
+                return Task.FromResult(SpecCoverage.ProvedAbout(name, theorems, ws.Project.Root,
+                    through: theorems.Count == 0 ? ws.StatedThrough(name, ct) : null).TrimEnd());
             }),
 
         new("spec_coverage",
-            "Which of the project's definitions some theorem's statement mentions, and which none does (code nothing proved depends on), with the theorems about each. Run build first.",
+            "Which of the project's definitions some theorem's statement mentions, which it uses only through the definitions it names, and which none uses at all (code nothing proved depends on), with the theorems about each. Run build first.",
             Schema(("project", "string", "Any path in the project; defaults to the server's project.", false)),
             (a, ct) =>
             {

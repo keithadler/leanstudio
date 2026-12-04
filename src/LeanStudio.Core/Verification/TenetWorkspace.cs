@@ -109,8 +109,16 @@ public sealed record DeclarationRef(string Name, string Module, int? Line, strin
 
 /// <summary>A definition of the project, and the theorems whose statements mention it (see <see cref="TenetWorkspace.Coverage"/>).</summary>
 /// <param name="Definition">The definition.</param>
-/// <param name="Theorems">The project's theorems that state something about it, sorted by module and line; empty when none do.</param>
-public sealed record StatedDefinition(DeclarationRef Definition, IReadOnlyList<DeclarationRef> Theorems);
+/// <param name="Theorems">The project's theorems whose statements name it, sorted by module and line; empty when none do.</param>
+/// <param name="ThroughDefinitions">
+/// No statement names it, but one uses a definition whose body does, directly or further down
+/// (<c>Solves</c> unfolds to <c>run</c>, which calls <c>step</c>): what is proved still depends on it being right.
+/// </param>
+public sealed record StatedDefinition(DeclarationRef Definition, IReadOnlyList<DeclarationRef> Theorems, bool ThroughDefinitions = false)
+{
+    /// <summary>No theorem's statement depends on it, directly or through the definitions it uses.</summary>
+    public bool Unstated => Theorems.Count == 0 && !ThroughDefinitions;
+}
 
 /// <summary>A declaration found by <see cref="TenetWorkspace.Search"/>: its full name and the module that defines it.</summary>
 /// <param name="Name">The declaration's full name.</param>
@@ -1120,8 +1128,10 @@ public sealed class TenetWorkspace : IDisposable
 
     /// <summary>
     /// The project's definitions, each with the project's theorems whose statement (not proof) mentions it: what is
-    /// said about each piece of code. A definition no statement mentions is code nothing is proved about, which is where
-    /// a gap between what the theorems say and what the code does hides. Left out, as nothing to prove about: what Lean
+    /// said about each piece of code. A statement also depends on every definition that the definitions it names unfold
+    /// to, so those are marked <see cref="StatedDefinition.ThroughDefinitions"/>. A definition no statement reaches
+    /// either way is code nothing is proved about, which is where a gap between what the theorems say and what the
+    /// code does hides. Left out, as nothing to prove about: what Lean
     /// generates (projections, recursors, instances' helpers), instances, and definitions of types and propositions
     /// (<c>def IsSorted : List Nat → Prop</c> is a specification, not code). Sorted by module and line.
     /// </summary>
@@ -1132,6 +1142,7 @@ public sealed class TenetWorkspace : IDisposable
             var definitions = new List<DeclarationRef>();
             var index = new Dictionary<TenetName, int>();
             var theorems = new List<(DeclarationRef Ref, HashSet<TenetName> Mentions)>();
+            Dictionary<TenetName, Expr> bodies = OwnDefinitionBodies(ct);
             foreach (TenetName module in OwnModules.Where(_checker.Modules.ContainsKey))
             {
                 OleanModule om = _checker.Modules[module];
@@ -1176,6 +1187,7 @@ public sealed class TenetWorkspace : IDisposable
                 }
             }
             var about = definitions.Select(_ => new List<DeclarationRef>()).ToList();
+            HashSet<TenetName> reached = Unfolded(theorems.SelectMany(t => t.Mentions), bodies, ct);
             foreach ((DeclarationRef t, HashSet<TenetName> mentions) in theorems)
             {
                 foreach (TenetName m in mentions)
@@ -1187,12 +1199,123 @@ public sealed class TenetWorkspace : IDisposable
                 }
             }
             return definitions
-                .Select((d, i) => new StatedDefinition(d, about[i].OrderBy(t => t.Module, StringComparer.Ordinal).ThenBy(t => t.Line ?? int.MaxValue).ToList()))
+                .Select((d, i) => new StatedDefinition(d, about[i].OrderBy(t => t.Module, StringComparer.Ordinal).ThenBy(t => t.Line ?? int.MaxValue).ToList(),
+                    about[i].Count == 0 && reached.Contains(TenetName.Parse(d.Name))))
                 .OrderBy(x => x.Definition.Module, StringComparer.Ordinal)
                 .ThenBy(x => x.Definition.Line ?? int.MaxValue)
                 .ThenBy(x => x.Definition.Name, StringComparer.Ordinal)
                 .ToList();
         }
+    }
+
+    /// <summary>The value of every definition in the project's own modules, generated ones included (a <c>match_1</c>,
+    /// a <c>_unary</c>), by name. Opaque constants are left out: proofs never see their values.</summary>
+    private Dictionary<TenetName, Expr> OwnDefinitionBodies(CancellationToken ct)
+    {
+        var bodies = new Dictionary<TenetName, Expr>();
+        foreach (TenetName module in OwnModules.Where(_checker.Modules.ContainsKey))
+        {
+            OleanModule om = _checker.Modules[module];
+            foreach (TenetName n in om.ConstantNames)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (om.FindConstant(n) is DefinitionInfo d)
+                {
+                    bodies[n] = d.Value;
+                }
+            }
+        }
+        return bodies;
+    }
+
+    /// <summary>Every constant reachable from <paramref name="roots"/> by unfolding the project's definitions, the roots included.</summary>
+    private static HashSet<TenetName> Unfolded(IEnumerable<TenetName> roots, Dictionary<TenetName, Expr> bodies, CancellationToken ct)
+    {
+        var seen = new HashSet<TenetName>();
+        var todo = new Stack<TenetName>();
+        foreach (TenetName r in roots)
+        {
+            if (seen.Add(r))
+            {
+                todo.Push(r);
+            }
+        }
+        while (todo.Count > 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!bodies.TryGetValue(todo.Pop(), out Expr? body))
+            {
+                continue;
+            }
+            ExprOps.ForEach(body, (e, _) =>
+            {
+                if (e is ConstExpr k && seen.Add(k.Name))
+                {
+                    todo.Push(k.Name);
+                }
+                return true;
+            });
+        }
+        return seen;
+    }
+
+    /// <summary>
+    /// The project's definitions that some theorem's statement names and whose bodies use <paramref name="name"/>,
+    /// directly or further down: how a statement that never names it still depends on it. Empty when none do.
+    /// Sorted by module and line.
+    /// </summary>
+    public IReadOnlyList<DeclarationRef> StatedThrough(string name, CancellationToken ct = default)
+    {
+        TenetName target = TenetName.Parse(name);
+        lock (_lock)
+        {
+            Dictionary<TenetName, Expr> bodies = OwnDefinitionBodies(ct);
+            var named = new HashSet<TenetName>();
+            foreach (TenetName module in OwnModules.Where(_checker.Modules.ContainsKey))
+            {
+                OleanModule om = _checker.Modules[module];
+                foreach (TenetName n in om.ConstantNames)
+                {
+                    if (om.FindConstant(n) is TheoremInfo t && IsUserFacing(n.ToString()))
+                    {
+                        ExprOps.ForEach(t.Type, (e, _) =>
+                        {
+                            if (e is ConstExpr k && k.Name != target && bodies.ContainsKey(k.Name))
+                            {
+                                named.Add(k.Name);
+                            }
+                            return true;
+                        });
+                    }
+                }
+            }
+            var hits = new List<DeclarationRef>();
+            foreach (TenetName d in named)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (IsUserFacing(d.ToString()) && Unfolded([d], bodies, ct).Contains(target) && RefOf(d) is { } info)
+                {
+                    hits.Add(info);
+                }
+            }
+            return hits.OrderBy(t => t.Module, StringComparer.Ordinal).ThenBy(t => t.Line ?? int.MaxValue).ThenBy(t => t.Name, StringComparer.Ordinal).ToList();
+        }
+    }
+
+    /// <summary>Where one of the project's own declarations is written, or <see langword="null"/> when no own module has its source.</summary>
+    private DeclarationRef? RefOf(TenetName n)
+    {
+        foreach (TenetName module in OwnModules.Where(_checker.Modules.ContainsKey))
+        {
+            OleanModule om = _checker.Modules[module];
+            if (om.SourceRangeOf(n)?.Line is int l)
+            {
+                string? file = SourceFileOf(module.ToString());
+                int? line = file is null ? null : Proofs.ProofSteps.DeclarationLine(File.ReadAllLines(file), l);
+                return new DeclarationRef(n.ToString(), module.ToString(), line, file);
+            }
+        }
+        return null;
     }
 
     /// <summary>

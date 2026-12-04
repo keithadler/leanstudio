@@ -442,7 +442,8 @@ public sealed partial class MainViewModel
         try
         {
             IReadOnlyList<DeclarationRef> theorems = await Task.Run(() => ws.TheoremsAbout(decl.Name));
-            foreach (string line in SpecCoverage.ProvedAbout(decl.Name, theorems, root).TrimEnd().Split('\n'))
+            IReadOnlyList<DeclarationRef>? through = theorems.Count == 0 ? await Task.Run(() => ws.StatedThrough(decl.Name)) : null;
+            foreach (string line in SpecCoverage.ProvedAbout(decl.Name, theorems, root, through: through).TrimEnd().Split('\n'))
             {
                 Log(line);
             }
@@ -454,8 +455,8 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// List, in Output, which of the project's definitions some theorem's statement mentions and which none does, with
-    /// the theorems about each.
+    /// List, in Output, which of the project's definitions some theorem's statement mentions, which it uses only
+    /// through the definitions it names, and which none uses at all, with the theorems about each.
     /// </summary>
     [RelayCommand]
     private async Task ShowSpecCoverageAsync()

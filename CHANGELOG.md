@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+**What the Theorems Are About no longer lists code a theorem depends on.** It counted only the definitions a theorem's statement names, so a definition the statement reaches through another one was listed as code "nothing proved depends on". On HeartGrid it listed 21 such definitions, among them the game's `worldTurn` and `playerMove`, which every theorem about `Solves` depends on. A statement now uses every definition that the definitions it names unfold to, and only definitions no statement uses either way are listed: none on HeartGrid. The assurance report, `--fail-on unstated`, What's Proved About This? (which now names the definitions it is used through) and the `proved_about` and `spec_coverage` tools follow.
+
 ## 1.9.7
 
 **Microsoft Store package.** CI builds an MSIX bundle (x64 and arm64) for the Microsoft Store on every release, with `leanstudio` as its command. A Store copy leaves updates to the Store and points assistants at the `leanstudio` command, whose target stays current across updates. `PRIVACY.md` says what Lean Studio sends over the network. Notes: `docs/packaging/microsoft-store.md`.

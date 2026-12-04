@@ -118,7 +118,7 @@ public sealed record AssurancePolicy(IReadOnlySet<string> FailOn, IReadOnlySet<s
 /// <param name="Marks">The declarations that widen the trust surface.</param>
 /// <param name="Policy">What fails the check.</param>
 /// <param name="Definitions">How many definitions the project has that something could be proved about (see <see cref="TenetWorkspace.Coverage"/>).</param>
-/// <param name="Unstated">The definitions no theorem's statement mentions.</param>
+/// <param name="Unstated">The definitions no theorem's statement uses, directly or through the definitions it names.</param>
 /// <param name="UnitsReused">How many checking units passed before unchanged and were not checked again.</param>
 /// <param name="UnitsChecked">How many checking units were checked this time.</param>
 public sealed record AssuranceReport(
@@ -140,7 +140,7 @@ public sealed record AssuranceReport(
     int UnitsReused = 0,
     int UnitsChecked = 0)
 {
-    /// <summary>The definitions no theorem's statement mentions; empty when coverage was not computed.</summary>
+    /// <summary>The definitions no theorem's statement uses, directly or through the definitions it names; empty when coverage was not computed.</summary>
     public IReadOnlyList<DeclarationRef> UnstatedDefinitions => Unstated ?? [];
 
     /// <summary>How many declarations are at <paramref name="level"/>.</summary>
@@ -315,7 +315,7 @@ public static class Assurance
             marks,
             policy,
             coverage?.Count ?? 0,
-            coverage?.Where(c => c.Theorems.Count == 0).Select(c => c.Definition).ToList(),
+            coverage?.Where(c => c.Unstated).Select(c => c.Definition).ToList(),
             verification.UnitsReused,
             verification.UnitsChecked);
     }
@@ -458,10 +458,10 @@ public static class Assurance
         if (r.Definitions > 0)
         {
             sb.Append(CultureInfo.InvariantCulture,
-                $"**What the theorems are about**: {r.Definitions - r.UnstatedDefinitions.Count:N0} of {r.Definitions:N0} definitions have a theorem whose statement mentions them.");
+                $"**What the theorems are about**: {r.Definitions - r.UnstatedDefinitions.Count:N0} of {r.Definitions:N0} definitions are used by some theorem's statement, directly or through the definitions it names.");
             if (r.UnstatedDefinitions.Count > 0)
             {
-                sb.Append(" No theorem mentions these, so nothing proved depends on them being right:\n\n| Definition | Where |\n|---|---|\n");
+                sb.Append(" No theorem's statement uses these, directly or through other definitions, so nothing proved depends on them being right:\n\n| Definition | Where |\n|---|---|\n");
                 foreach (DeclarationRef d in r.UnstatedDefinitions.Take(limit))
                 {
                     sb.Append(CultureInfo.InvariantCulture, $"| `{d.Name}` | {Where(r, d.SourceFile, d.Line)} |\n");
@@ -618,7 +618,7 @@ public static class Assurance
             ("unsafe", "Unsafe", "unsafe: outside Lean's logic, so nothing can be proved about it."),
             ("partial", "Partial", "partial: proofs see an opaque constant, never the recursive body that runs."),
             ("opaque", "Opaque", "opaque: proofs know its type and nothing about its value."),
-            ("unstated", "Unstated", "No theorem's statement mentions this definition, so nothing proved depends on it being right."),
+            ("unstated", "Unstated", "No theorem's statement uses this definition, directly or through other definitions, so nothing proved depends on it being right."),
         ];
         var results = new JsonArray();
         void Add(string rule, string message, string? file, int? line, bool counts = true)
@@ -785,7 +785,7 @@ public static class Assurance
         Tile(r.Marks.Count, "widen the trust surface", "warn");
         if (r.Definitions > 0)
         {
-            Tile(r.UnstatedDefinitions.Count, $"of {r.Definitions:N0} definitions no theorem mentions", "warn");
+            Tile(r.UnstatedDefinitions.Count, $"of {r.Definitions:N0} definitions no theorem's statement uses", "warn");
         }
         sb.Append("</div>\n");
 
@@ -825,14 +825,14 @@ public static class Assurance
         if (r.Definitions > 0)
         {
             sb.Append("<h2>What the theorems are about</h2>");
-            sb.Append(CultureInfo.InvariantCulture, $"<p>{r.Definitions - r.UnstatedDefinitions.Count:N0} of {r.Definitions:N0} definitions have a theorem whose statement mentions them.");
+            sb.Append(CultureInfo.InvariantCulture, $"<p>{r.Definitions - r.UnstatedDefinitions.Count:N0} of {r.Definitions:N0} definitions are used by some theorem's statement, directly or through the definitions it names.");
             if (r.UnstatedDefinitions.Count == 0)
             {
                 sb.Append("</p>\n");
             }
             else
             {
-                sb.Append(" No theorem mentions these, so nothing proved depends on them being right:</p>\n<div class=\"scroll\"><table><tr><th>Definition</th><th>Where</th></tr>");
+                sb.Append(" No theorem's statement uses these, directly or through other definitions, so nothing proved depends on them being right:</p>\n<div class=\"scroll\"><table><tr><th>Definition</th><th>Where</th></tr>");
                 foreach (DeclarationRef d in r.UnstatedDefinitions)
                 {
                     sb.Append(CultureInfo.InvariantCulture, $"<tr><td><code>{H(d.Name)}</code></td><td class=\"nw\"><code>{H(Where(r, d.SourceFile, d.Line))}</code></td></tr>");

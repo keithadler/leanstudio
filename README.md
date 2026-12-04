@@ -281,7 +281,7 @@ Verifying again re-checks only what changed. Each declaration gets a SHA-256 key
 - which proofs **trust compiled code**: `native_decide` and `bv_decide` (whose axioms Lean adds for you, under `_native`), `Lean.ofReduceBool` and `Lean.trustCompiler`. No kernel checks these; Lean's compiler is trusted instead,
 - what **Tenet rejects**,
 - and the **trust surface**: every `@[implemented_by]` and `@[extern]` (the code that runs is not the definition the proofs are about), `unsafe` (outside the logic), `partial` (proofs see an opaque constant, never the body that runs) and `opaque` declaration, each at its line.
-- and **what the theorems are about**: which definitions no theorem's statement mentions. Nothing proved depends on those being right.
+- and **what the theorems are about**: which definitions no theorem's statement uses, directly or through the definitions it names. Nothing proved depends on those being right.
 
 The report opens in the browser as one self-contained page (print it to PDF), and is also written as JSON, SARIF and Markdown to `.lake/assurance`. AI assistants have it as `assurance_report`.
 
@@ -318,7 +318,7 @@ A proof can be perfect and still prove the wrong thing. In practice the bugs in 
 - `double_even` (Cov.lean:22): `double_even` is a theorem. It says that for any n (a natural number), IsEven (double n).
 ```
 
-A theorem that only *uses* a definition in its proof says nothing about it, so it is not listed. **Tenet ▸ What the Theorems Are About** does the whole project: each definition with the theorems about it, and the ones no theorem mentions. Instances, structure projections and definitions of types and propositions are left out, since those are specifications rather than code. The assurance report carries the same list, and `--fail-on unstated` makes CI require a theorem about every definition. AI assistants have `proved_about`, `spec_coverage` and `explain_declaration`.
+A theorem that only *uses* a definition in its proof says nothing about it, so it is not listed. **Tenet ▸ What the Theorems Are About** does the whole project: each definition with the theorems about it, and the ones no theorem's statement uses. A statement uses every definition that the definitions it names unfold to: a theorem about `Solves L moves` depends on the `step` function `Solves` runs, though it never names `step`, so `step` is not listed. For such a definition, What's Proved About This? names the definitions it is used through. Instances, structure projections and definitions of types and propositions are left out, since those are specifications rather than code. The assurance report carries the same list, and `--fail-on unstated` makes CI require a theorem about every definition. AI assistants have `proved_about`, `spec_coverage` and `explain_declaration`.
 
 ### A declaration navigator that reads the compiled library
 
@@ -572,7 +572,7 @@ On macOS the path is `/Applications/Lean Studio.app/Contents/MacOS/LeanStudio`. 
 | `run_lean` | Runs a snippet (`#eval`, `#check`, `#print axioms`) inside the project, so its imports work. |
 | `build`, `verify` | `lake build`, then Tenet's independent check of every declaration: verified, rests on `sorry` or an axiom, or rejected. |
 | `try_upgrade` | Try a newer Lean (or Mathlib) on a copy of the project: what broke, by file and line, with Lean's replacements for deprecated names and likely new names for removed ones; `adopt` moves the project. |
-| `proved_about`, `spec_coverage`, `explain_declaration` | What the theorems state about a definition, in plain English; which definitions no theorem mentions; any declaration read aloud. |
+| `proved_about`, `spec_coverage`, `explain_declaration` | What the theorems state about a definition, in plain English; which definitions no theorem's statement uses, directly or through other definitions; any declaration read aloud. |
 | `assurance_report` | What can be relied on, in one report: proved outright, resting on `sorry` or project axioms, trusting compiled code (`native_decide`), rejected, and the trust surface (`implemented_by`, `extern`, `unsafe`, `partial`, `opaque`). Markdown, JSON, SARIF or HTML. |
 | `search_declarations`, `declaration`, `axioms` | Read the compiled library, Mathlib included. |
 | `prove` | Tries a portfolio of tactics on each `sorry` in a file and reports which ones close it. It can write the first that works in place of each `sorry`. When nothing works, it looks for a counterexample. |
